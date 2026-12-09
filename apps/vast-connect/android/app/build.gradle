@@ -1,0 +1,137 @@
+apply plugin: "com.android.application"
+apply plugin: "org.jetbrains.kotlin.android"
+apply plugin: "com.facebook.react"
+
+def isWindows = System.getProperty("os.name").startsWith("Windows")
+def otaConfig = new groovy.json.JsonSlurper().parseText(
+    providers.fileContents(layout.projectDirectory.file("../../ota.config.json")).asText.get()
+)
+def otaBaseUrl = otaConfig.baseURL.trim()
+def otaEnabled = !otaBaseUrl.isEmpty()
+def uploadSigningFile = rootProject.file("keystore.properties")
+def uploadSigning = new Properties()
+if (uploadSigningFile.exists()) {
+    uploadSigningFile.withInputStream { uploadSigning.load(it) }
+}
+def uploadSigningProperties = [
+    'VAST_UPLOAD_STORE_FILE',
+    'VAST_UPLOAD_STORE_PASSWORD',
+    'VAST_UPLOAD_KEY_ALIAS',
+    'VAST_UPLOAD_KEY_PASSWORD',
+]
+def hasUploadSigning = uploadSigningProperties.every { uploadSigning.getProperty(it)?.trim() }
+def hasPartialUploadSigning = uploadSigningProperties.any { uploadSigning.getProperty(it)?.trim() } && !hasUploadSigning
+if (hasPartialUploadSigning) {
+    throw new GradleException('Set all VAST_UPLOAD_* values in android/keystore.properties.')
+}
+if (otaEnabled) {
+    def uri = new URI(otaBaseUrl)
+    if (uri.scheme != "https" || !uri.host || uri.userInfo || uri.query || uri.fragment) {
+        throw new GradleException("The Vast Connect OTA base URL must be an HTTPS server URL.")
+    }
+
+    def manifest = new groovy.xml.XmlSlurper().parseText(
+        providers.fileContents(layout.projectDirectory.file("src/main/AndroidManifest.xml")).asText.get()
+    ).declareNamespace(android: "http://schemas.android.com/apk/res/android")
+    def signingKey = manifest.application."meta-data".find {
+        it.@'android:name'.text() == "com.hotupdater.PUBLIC_KEY"
+    }.@'android:value'.text()
+    if (!signingKey.startsWith("-----BEGIN PUBLIC KEY-----")) {
+        throw new GradleException("Embed the Hot Updater signing public key before enabling Vast Connect OTA.")
+    }
+}
+
+react {
+    root = file("../..")
+    reactNativeDir = file("../../../../node_modules/react-native")
+    codegenDir = file("../../../../node_modules/@react-native/codegen")
+    cliFile = file("../../../../node_modules/react-native/cli.js")
+    hermesCommand = file("../../../../node_modules/hermes-compiler/hermesc/%OS-BIN%/hermesc" + (isWindows ? ".exe" : "")).absolutePath
+
+    autolinkLibrariesWithApp()
+}
+
+tasks.withType(com.facebook.react.tasks.BundleHermesCTask).configureEach {
+    // Metro reads the shared workspace SDK outside React Native's app-local Gradle inputs.
+    inputs.files(fileTree("../../../../packages/cms-sdk") {
+        exclude "node_modules/**", "build/**"
+    }, file("../../../../yarn.lock")).withPathSensitivity(PathSensitivity.RELATIVE)
+}
+
+android {
+    ndkVersion rootProject.ext.ndkVersion
+    buildToolsVersion rootProject.ext.buildToolsVersion
+    compileSdk rootProject.ext.compileSdkVersion
+
+    if (isWindows) {
+        // Keep generated CMake object paths within the Android SDK Ninja limit.
+        def stagingKey = UUID.nameUUIDFromBytes(projectDir.canonicalPath.getBytes("UTF-8")).toString().take(18)
+        externalNativeBuild {
+            cmake {
+                buildStagingDirectory new File(System.getProperty("java.io.tmpdir"), "vc/connect-$stagingKey")
+            }
+        }
+    }
+
+    namespace "com.vast.connect"
+    defaultConfig {
+        applicationId "com.vast.connect"
+        minSdkVersion rootProject.ext.minSdkVersion
+        targetSdkVersion rootProject.ext.targetSdkVersion
+        versionCode 1
+        versionName "1.0"
+        buildConfigField "boolean", "OTA_ENABLED", otaEnabled.toString()
+        manifestPlaceholders = [usesCleartextTraffic: 'false']
+    }
+
+    sourceSets {
+        release {
+            manifest.srcFile "../../../../android/security/AndroidManifest.xml"
+            res.srcDir "../../../../android/security/res"
+        }
+    }
+
+    signingConfigs {
+        debug {
+            storeFile file('debug.keystore')
+            storePassword 'android'
+            keyAlias 'androiddebugkey'
+            keyPassword 'android'
+        }
+        release {
+            if (hasUploadSigning) {
+                storeFile rootProject.file(uploadSigning.getProperty('VAST_UPLOAD_STORE_FILE'))
+                storePassword uploadSigning.getProperty('VAST_UPLOAD_STORE_PASSWORD')
+                keyAlias uploadSigning.getProperty('VAST_UPLOAD_KEY_ALIAS')
+                keyPassword uploadSigning.getProperty('VAST_UPLOAD_KEY_PASSWORD')
+            }
+        }
+    }
+
+    buildTypes {
+        debug {
+            signingConfig signingConfigs.debug
+            manifestPlaceholders = [usesCleartextTraffic: 'true']
+        }
+
+        release {
+            if (hasUploadSigning) {
+                signingConfig signingConfigs.release
+            }
+            minifyEnabled true
+            shrinkResources true
+            proguardFiles getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro"
+        }
+    }
+}
+
+dependencies {
+    // The React Native Gradle Plugin selects the React Android and Hermes versions.
+    implementation("com.facebook.react:react-android")
+    implementation("com.google.android.gms:play-services-location:21.3.0")
+    if (hermesEnabled.toBoolean()) {
+        implementation("com.facebook.react:hermes-android")
+    } else {
+        implementation("io.github.react-native-community:jsc-android:2026004.+")
+    }
+}

@@ -1,0 +1,94 @@
+apply plugin: "com.android.application"
+apply plugin: "org.jetbrains.kotlin.android"
+apply plugin: "com.facebook.react"
+
+def isWindows = System.getProperty("os.name").startsWith("Windows")
+
+react {
+    root = file("../..")
+    reactNativeDir = file("../../../../node_modules/react-native")
+    codegenDir = file("../../../../node_modules/@react-native/codegen")
+    cliFile = file("../../../../node_modules/react-native/cli.js")
+    hermesCommand = file("../../../../node_modules/hermes-compiler/hermesc/%OS-BIN%/hermesc" + (isWindows ? ".exe" : "")).absolutePath
+
+    autolinkLibrariesWithApp()
+}
+
+// Reuse the shared SDK host module used by Vast Connect.
+sourceSets {
+    main.java.srcDirs += file("../../../../apps/vast-connect/android/app/src/main/java")
+}
+
+tasks.withType(com.facebook.react.tasks.BundleHermesCTask).configureEach {
+    // Metro reads the shared workspace SDK outside React Native's app-local Gradle inputs.
+    inputs.files(fileTree("../../../../packages/cms-sdk") {
+        exclude "node_modules/**", "build/**"
+    }, file("../../../../yarn.lock")).withPathSensitivity(PathSensitivity.RELATIVE)
+}
+
+android {
+    ndkVersion rootProject.ext.ndkVersion
+    buildToolsVersion rootProject.ext.buildToolsVersion
+    compileSdk rootProject.ext.compileSdkVersion
+
+    if (isWindows) {
+        // Keep generated CMake object paths within the Android SDK Ninja limit.
+        def stagingKey = UUID.nameUUIDFromBytes(projectDir.canonicalPath.getBytes("UTF-8")).toString().take(18)
+        externalNativeBuild {
+            cmake {
+                buildStagingDirectory new File(System.getProperty("java.io.tmpdir"), "vc/$stagingKey")
+            }
+        }
+    }
+
+    namespace "com.vast.cms"
+    defaultConfig {
+        applicationId "com.vast.cms"
+        minSdkVersion rootProject.ext.minSdkVersion
+        targetSdkVersion rootProject.ext.targetSdkVersion
+        versionCode 1
+        versionName "1.0"
+        manifestPlaceholders = [usesCleartextTraffic: 'false']
+    }
+
+    sourceSets {
+        release {
+            manifest.srcFile "../../../../android/security/AndroidManifest.xml"
+            res.srcDir "../../../../android/security/res"
+        }
+    }
+
+    signingConfigs {
+        debug {
+            storeFile file('debug.keystore')
+            storePassword 'android'
+            keyAlias 'androiddebugkey'
+            keyPassword 'android'
+        }
+    }
+
+    buildTypes {
+        debug {
+            signingConfig signingConfigs.debug
+            manifestPlaceholders = [usesCleartextTraffic: 'true']
+        }
+
+        release {
+            // Set a production signing configuration before distributing a release.
+            minifyEnabled true
+            shrinkResources true
+            proguardFiles getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro"
+        }
+    }
+}
+
+dependencies {
+    // The React Native Gradle Plugin selects the React Android and Hermes versions.
+    implementation("com.facebook.react:react-android")
+    implementation("com.google.android.gms:play-services-location:21.3.0")
+    if (hermesEnabled.toBoolean()) {
+        implementation("com.facebook.react:hermes-android")
+    } else {
+        implementation("io.github.react-native-community:jsc-android:2026004.+")
+    }
+}
