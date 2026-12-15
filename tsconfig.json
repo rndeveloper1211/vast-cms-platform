@@ -1,0 +1,24 @@
+{
+  "extends": "@react-native/typescript-config",
+  "compilerOptions": {
+    "noEmit": true,
+    "types": [
+      "react"
+    ],
+    "baseUrl": ".",
+    "resolveJsonModule": true,
+    "esModuleInterop": true,
+    "ignoreDeprecations": "6.0",
+    "paths": {
+      "@vast/connect-sdk": ["packages/connect-sdk/src/index.tsx"],
+      "@vast/cms-sdk": ["packages/cms-sdk/src/index.tsx"],
+      "@vast/cms-sdk/*": ["packages/cms-sdk/*"]
+    }
+  },
+  "include": [
+    "apps/**/*.ts",
+    "apps/**/*.tsx",
+    "packages/*/src/**/*.ts",
+    "packages/*/src/**/*.tsx"
+  ]
+}

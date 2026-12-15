@@ -1,0 +1,59 @@
+$content = @'
+# Dependencies
+node_modules/
+
+# Tool caches
+.corepack/
+.native-scaffold/
+.bootstrap-native/
+.tools/
+.yarn/cache/
+.yarn/unplugged/
+.yarn/install-state.gz
+
+# Android
+**/android/.gradle/
+**/android/.kotlin/
+**/android/**/.cxx/
+**/android/**/build/
+**/android/local.properties
+
+# iOS
+**/ios/Pods/
+**/ios/build/
+
+# Generated outputs
+artifacts/
+output/
+dist/
+coverage/
+*.apk
+*.aab
+*.log
+
+# Security
+.env
+.env.*
+!.env.example
+*.jks
+*.keystore
+!debug.keystore
+*.p12
+*.pfx
+*.pem
+*.key
+**/keystore.properties
+**/key.properties
+
+# IDE and system
+.idea/
+.DS_Store
+Thumbs.db
+.metro-cache/
+'@
+
+[System.IO.File]::WriteAllText(
+    (Join-Path $PWD ".gitignore"),
+    $content,
+    [System.Text.UTF8Encoding]::new($false)
+)

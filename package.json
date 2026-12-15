@@ -1,0 +1,24 @@
+{
+  "name": "vast-cms-platform",
+  "private": true,
+  "packageManager": "yarn@3.6.4",
+  "engines": {
+    "node": "^22.13.0 || ^24.3.0 || >=26.0.0"
+  },
+  "workspaces": [
+    "apps/*",
+    "packages/*"
+  ],
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "android:connect": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/android.ps1 connect",
+    "android:cms": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/android.ps1 cms",
+    "start:connect": "yarn workspace @vast/connect start",
+    "start:cms": "yarn workspace @vast/cms-app start --port 8082"
+  },
+  "devDependencies": {
+    "@react-native/typescript-config": "0.88.1",
+    "@types/react": "^19.2.0",
+    "typescript": "^6.0.3"
+  }
+}

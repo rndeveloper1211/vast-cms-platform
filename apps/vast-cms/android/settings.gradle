@@ -1,0 +1,17 @@
+pluginManagement { includeBuild("../../../node_modules/@react-native/gradle-plugin") }
+plugins { id("com.facebook.react.settings") }
+
+def appRoot = settings.layout.rootDirectory.dir("..")
+def workspaceRoot = appRoot.dir("../..")
+
+extensions.configure(com.facebook.react.ReactSettingsExtension) { extension ->
+    extension.autolinkLibrariesFromCommand(
+        ["node", workspaceRoot.file("node_modules/react-native/cli.js").asFile.absolutePath, "config"],
+        appRoot.asFile,
+        appRoot.files(workspaceRoot.file("yarn.lock").asFile, "package.json", "react-native.config.js")
+    )
+}
+
+rootProject.name = "VastCms"
+include(":app")
+includeBuild("../../../node_modules/@react-native/gradle-plugin")
